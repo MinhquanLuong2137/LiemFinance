@@ -21,7 +21,7 @@
 }
 
 * { box-sizing: border-box; }
-body { margin: 0; color: var(--ink); background: var(--canvas); font-size: 14px; }
+body { margin: 0; color: var(--ink); background: var(--canvas); font-size: 15px; }
 button, input, select { font: inherit; }
 button { cursor: pointer; }
 .topbar { height: 76px; padding: 0 max(32px, calc((100% - 1240px) / 2)); display: flex; align-items: center; justify-content: space-between; background: var(--white); border-bottom: 1px solid #f0ece7; }
@@ -69,14 +69,18 @@ h1 > span[aria-hidden] { color: var(--amber); font-size: 21px; vertical-align: 3
 .income-icon { color: #477d60; background: #eaf3ec; }
 .expense-icon { color: var(--burgundy); background: var(--burgundy-soft); }
 .balance-icon { color: #986715; background: #fbf2df; font-size: 13px; }
-.stat-value { margin: 14px 0 7px; font-size: clamp(20px, 2.3vw, 25px); font-weight: 750; letter-spacing: -.75px; }
+.stat-value { margin: 14px 0 7px; font-size: clamp(23px, 2.7vw, 30px); font-weight: 750; letter-spacing: -.75px; }
 .stat-value.negative { color: var(--red-muted); }
 .stat-foot { margin-bottom: 0; color: #9a928c; font-size: 11px; }
 .trend-up, .trend-down { margin-right: 4px; font-size: 9px; }
 .trend-up { color: #6c9a76; }
 .trend-down { color: #b26568; }
 .report-panel { margin-bottom: 16px; }
-.period-reports { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 11px; margin-top: 18px; }
+.custom-report-controls { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 17px; }
+.custom-report-field { min-width: 160px; display: grid; gap: 6px; color: #766e68; font-size: 11px; font-weight: 650; }
+.custom-report-date { height: 36px; }
+.custom-report-error { margin: 9px 0 0; color: var(--red-muted); font-size: 12px; }
+.period-reports { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 11px; margin-top: 18px; }
 .period-report-card { min-width: 0; padding: 14px 15px 12px; border: 1px solid #f0ece7; border-radius: 10px; background: #fdfcf9; }
 .period-report-heading { display: grid; gap: 5px; min-height: 41px; padding-bottom: 10px; border-bottom: 1px solid #eee9e3; }
 .period-report-heading h3 { margin: 0; color: #49413c; font-size: 12px; font-weight: 700; }
@@ -87,6 +91,8 @@ h1 > span[aria-hidden] { color: var(--amber); font-size: 21px; vertical-align: 3
 .period-report-value strong { overflow: hidden; color: #4c4540; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .period-report-value.income strong { color: #946614; }
 .period-report-value.expense strong { color: var(--burgundy); }
+.period-report-value.balance strong { color: #4e8060; }
+.period-report-value.balance strong.negative { color: var(--red-muted); }
 .report-loading { grid-column: 1 / -1; margin: 0; padding: 14px; color: #9a928c; font-size: 11px; }
 .insights-grid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(280px, .9fr); gap: 16px; margin-bottom: 16px; }
 .panel { padding: 21px 22px; }
@@ -142,9 +148,9 @@ h2 { margin-bottom: 0; font-size: 16px; letter-spacing: -.3px; }
 .optional { color: #a49b94; font-weight: 400; }
 .amount-field { height: 43px; display: flex; align-items: center; padding: 0 12px; border: 1px solid #e9e3dd; border-radius: 8px; background: #fff; }
 .amount-field:focus-within, .text-field:focus { border-color: #bd8a8d; outline: 3px solid #80121d12; }
-.amount-field input { width: 100%; border: 0; outline: 0; color: var(--ink); font-size: 16px; font-weight: 700; }
+.amount-field input { width: 100%; border: 0; outline: 0; color: var(--ink); font-size: 18px; font-weight: 700; }
 .amount-field span { color: #968d86; font-size: 10px; white-space: nowrap; }
-.text-field { width: 100%; height: 41px; padding: 0 11px; border: 1px solid #e9e3dd; border-radius: 8px; outline: 0; color: var(--ink); background: white; font-size: 11px; }
+.text-field { width: 100%; height: 41px; padding: 0 11px; border: 1px solid #e9e3dd; border-radius: 8px; outline: 0; color: var(--ink); background: white; font-size: 13px; }
 .text-field::placeholder, .amount-field input::placeholder { color: #b8b0aa; font-weight: 400; }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .form-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 21px; }
@@ -182,7 +188,7 @@ thead { background: #faf8f5; }
 th { height: 34px; color: #9c948e; font-size: 9px; font-weight: 650; }
 td, th { padding: 0 9px; }
 th:first-child, td:first-child { padding-left: 11px; }
-td { height: 57px; border-bottom: 1px solid #f2efeb; color: #817973; font-size: 10px; }
+td { height: 57px; border-bottom: 1px solid #f2efeb; color: #625b56; font-size: 12px; }
 tbody tr:last-child td { border-bottom: 0; }
 .transaction-name { display: flex; align-items: center; gap: 9px; }
 .expand-button { width: 19px; height: 23px; display: grid; flex: 0 0 auto; place-items: center; padding: 0; transform: rotate(0); border: 0; border-radius: 5px; color: #988f88; background: transparent; font-size: 20px; line-height: 1; transition: transform .16s ease, color .16s ease; }
@@ -191,7 +197,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .transaction-mark { width: 30px; height: 30px; display: grid; flex: 0 0 auto; place-items: center; border-radius: 9px; font-size: 12px; font-weight: 700; }
 .transaction-mark.income { color: #4e8060; background: #edf4ed; }
 .transaction-mark.expense { color: var(--burgundy); background: #f8ecec; }
-.transaction-title { max-width: 160px; overflow: hidden; color: #403936; font-size: 11px; font-weight: 650; text-overflow: ellipsis; }
+.transaction-title { max-width: 160px; overflow: hidden; color: #302a28; font-size: 13px; font-weight: 650; text-overflow: ellipsis; }
 .transaction-note { max-width: 160px; overflow: hidden; margin-top: 3px; color: #aaa19b; font-size: 9px; text-overflow: ellipsis; }
 .accordion-row td { height: auto; padding: 0 12px 13px 50px; background: #fcfbf9; white-space: normal; }
 .accordion-details { display: flex; flex-wrap: wrap; gap: 12px 26px; padding: 11px 13px; border-left: 2px solid #ead9d5; color: #7f7771; font-size: 10px; }
@@ -209,7 +215,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .type-pill.income { color: #4c7a5c; background: #edf4ed; }
 .type-pill.expense { color: #99545a; background: #f8ecec; }
 .amount-column, .amount-cell { text-align: right; }
-.amount-cell { color: #3d3632; font-size: 10px; font-weight: 700; }
+.amount-cell { color: #302a28; font-size: 12px; font-weight: 750; }
 .amount-cell.income { color: #4e8060; }
 .amount-cell.top-amount { color: var(--burgundy); }
 .row-actions { display: flex; justify-content: flex-end; gap: 4px; }
@@ -278,6 +284,10 @@ tbody tr:last-child td { border-bottom: 0; }
 [data-theme="dark"] .period-report-value.income strong { color: #f2c766; }
 [data-theme="dark"] .period-report-value.expense strong,
 [data-theme="dark"] .top-detail-summary strong { color: #ec8d96; }
+[data-theme="dark"] .period-report-value.balance strong { color: #a8d3b0; }
+[data-theme="dark"] .period-report-value.balance strong.negative { color: #ec8d96; }
+[data-theme="dark"] .custom-report-field { color: #c1b1ae; }
+[data-theme="dark"] .custom-report-error { color: #ec8d96; }
 [data-theme="dark"] .period-chip,
 [data-theme="dark"] .count-chip,
 [data-theme="dark"] .button-quiet { color: #d5c7c4; background: #352529; }
@@ -363,7 +373,7 @@ tbody tr:last-child td { border-bottom: 0; }
   h1 { font-size: 26px; }
   .stats-grid { grid-template-columns: 1fr; gap: 10px; }
   .stat-card { min-height: 118px; padding: 16px 18px; }
-  .stat-value { margin: 9px 0 5px; font-size: 22px; }
+  .stat-value { margin: 9px 0 5px; font-size: 26px; }
   .period-reports { grid-template-columns: 1fr; gap: 8px; margin-top: 13px; }
   .period-report-card { padding: 12px 13px; }
   .period-report-heading { min-height: 0; }

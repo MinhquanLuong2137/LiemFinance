@@ -32,6 +32,8 @@ const messages = {
     allIncome: "Tổng các khoản thu", totalExpense: "Tổng chi tiêu", allExpense: "Tổng các khoản chi",
     balance: "Số dư còn lại", balanceCaption: "Thu nhập trừ chi tiêu",
     reportEyebrow: "BÁO CÁO THU / CHI", reportTitle: "Tổng hợp theo thời gian",
+    reportFromDate: "Từ ngày", reportToDate: "Đến ngày",
+    customRangeTitle: "Khoảng thời gian tùy chọn", netBalance: "Số dư ròng",
     autoUpdated: "Cập nhật tự động", loadingReport: "Đang tải báo cáo...",
     visualStats: "Thống kê trực quan", dailyCashFlow: "DÒNG TIỀN HẰNG NGÀY",
     chartTitle: "Thu chi trong 30 ngày gần nhất", thirtyDays: "30 ngày",
@@ -85,6 +87,7 @@ const messages = {
     invalidDay: "Ngày lọc phải theo định dạng YYYY-MM-DD.",
     invalidRange: "Khoảng thời gian cần có ngày bắt đầu và kết thúc hợp lệ.",
     reversedRange: "Ngày bắt đầu không thể sau ngày kết thúc.",
+    invalidReportRange: "Vui lòng chọn khoảng ngày hợp lệ.",
     itemLabel: "Món hàng", noMatchingSearch: "Không tìm thấy giao dịch phù hợp.",
     invalidData: "Dữ liệu giao dịch không hợp lệ.", invalidType: "Loại giao dịch không hợp lệ.",
     invalidAmount: "Số tiền phải là số hợp lệ lớn hơn 0.",
@@ -111,6 +114,8 @@ const messages = {
     allIncome: "All income", totalExpense: "Total expenses", allExpense: "All expenses",
     balance: "Current balance", balanceCaption: "Income minus expenses",
     reportEyebrow: "INCOME / EXPENSE REPORT", reportTitle: "Summary by period",
+    reportFromDate: "From Date", reportToDate: "To Date",
+    customRangeTitle: "Custom date range", netBalance: "Net balance",
     autoUpdated: "Updated automatically", loadingReport: "Loading report...",
     visualStats: "Visual statistics", dailyCashFlow: "DAILY CASH FLOW",
     chartTitle: "Income and expenses over the last 30 days", thirtyDays: "30 days",
@@ -164,6 +169,7 @@ const messages = {
     invalidDay: "The date filter must use YYYY-MM-DD.",
     invalidRange: "Enter a valid start and end date for the range.",
     reversedRange: "The start date cannot be later than the end date.",
+    invalidReportRange: "Choose a valid date range.",
     itemLabel: "Item", noMatchingSearch: "No matching transactions found.",
     invalidData: "Invalid transaction data.", invalidType: "Invalid transaction type.",
     invalidAmount: "Amount must be a valid number greater than zero.",
@@ -459,6 +465,54 @@ function renderPeriodReports() {
     card.append(heading, income, expense);
     container.append(card);
   });
+
+  const start = byId("report-date-from").value;
+  const end = byId("report-date-to").value;
+  const error = byId("custom-report-error");
+  const invalidMessage = !start || !end
+    ? t("invalidReportRange")
+    : start > end
+      ? t("reversedRange")
+      : "";
+  error.textContent = invalidMessage;
+  error.classList.toggle("hidden", !invalidMessage);
+
+  const customValues = state.transactions.reduce((totals, item) => {
+    if (!invalidMessage && item.date >= start && item.date <= end) {
+      totals[item.type === "income" ? "income" : "expense"] += Number(item.amount);
+    }
+    return totals;
+  }, { income: 0, expense: 0 });
+  const customCard = document.createElement("article");
+  customCard.className = "period-report-card custom-report-card";
+  const customHeading = document.createElement("div");
+  customHeading.className = "period-report-heading";
+  const customTitle = document.createElement("h3");
+  customTitle.textContent = t("customRangeTitle");
+  const customRange = document.createElement("span");
+  customRange.textContent = start && end
+    ? `${formatDate(start)} – ${formatDate(end)}`
+    : t("invalidReportRange");
+  customHeading.append(customTitle, customRange);
+
+  const netBalance = customValues.income - customValues.expense;
+  [
+    { label: t("totalIncome"), value: customValues.income, type: "income" },
+    { label: t("totalExpense"), value: customValues.expense, type: "expense" },
+    { label: t("netBalance"), value: netBalance, type: "balance" }
+  ].forEach(({ label, value, type }) => {
+    const row = document.createElement("div");
+    row.className = `period-report-value ${type}`;
+    const rowLabel = document.createElement("span");
+    rowLabel.textContent = label;
+    const amount = document.createElement("strong");
+    amount.textContent = invalidMessage ? "—" : currency.format(value);
+    if (type === "balance") amount.classList.toggle("negative", value < 0);
+    row.append(rowLabel, amount);
+    customCard.append(row);
+  });
+  customCard.prepend(customHeading);
+  container.append(customCard);
 }
 
 function niceAxisMaximum(value) {
@@ -745,12 +799,17 @@ function resetForm() {
   byId("cancel-edit").classList.add("hidden");
 }
 
+function formatAmountInputValue(value) {
+  const digits = String(value).replace(/[.,\s]/g, "").replace(/\D/g, "");
+  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+}
+
 function startEditing(id) {
   const item = state.transactions.find((transaction) => transaction.id === id);
   if (!item) return;
   state.editingId = id;
   selectType(item.type || "expense");
-  byId("amount").value = item.amount;
+  byId("amount").value = formatAmountInputValue(item.amount);
   byId("name").value = item.name;
   byId("date").value = item.date;
   byId("note").value = item.note || "";
@@ -762,9 +821,14 @@ function startEditing(id) {
 
 byId("transaction-form").addEventListener("submit", async (event) => {
   event.preventDefault();
+  const amount = Number(byId("amount").value.replace(/[.,]/g, ""));
+  if (!Number.isFinite(amount) || amount <= 0) {
+    showToast(t("invalidAmount"), true);
+    return;
+  }
   const payload = {
     type: byId("transaction-type").value,
-    amount: byId("amount").value,
+    amount,
     name: byId("name").value,
     date: byId("date").value,
     note: byId("note").value
@@ -785,6 +849,22 @@ byId("transaction-form").addEventListener("submit", async (event) => {
     showToast(error.message, true);
   }
 });
+
+byId("amount").addEventListener("input", (event) => {
+  const input = event.currentTarget;
+  const digitsBeforeCaret = input.value.slice(0, input.selectionStart)
+    .replace(/[.,\s]/g, "").replace(/\D/g, "").length;
+  input.value = formatAmountInputValue(input.value);
+  let position = 0;
+  let digitCount = 0;
+  while (position < input.value.length && digitCount < digitsBeforeCaret) {
+    if (/\d/.test(input.value[position])) digitCount += 1;
+    position += 1;
+  }
+  input.setSelectionRange(position, position);
+});
+byId("report-date-from").addEventListener("input", renderPeriodReports);
+byId("report-date-to").addEventListener("input", renderPeriodReports);
 
 byId("transaction-list").addEventListener("click", async (event) => {
   const button = event.target.closest("button[data-action]");
@@ -920,6 +1000,8 @@ function syncFilterControls() {
 byId("specific-date").value = localDateString(new Date());
 byId("date-from").value = localDateString(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
 byId("date-to").value = localDateString(new Date());
+byId("report-date-from").value = localDateString(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
+byId("report-date-to").value = localDateString(new Date());
 applyTheme();
 applyTranslations();
 syncFilterControls();

@@ -73,6 +73,17 @@
         <div><p class="eyebrow" data-i18n="reportEyebrow">BÁO CÁO THU / CHI</p><h2 id="report-title" data-i18n="reportTitle">Tổng hợp theo thời gian</h2></div>
         <span class="period-chip" data-i18n="autoUpdated">Cập nhật tự động</span>
       </div>
+      <div class="custom-report-controls">
+        <label class="custom-report-field" for="report-date-from">
+          <span data-i18n="reportFromDate">Từ ngày</span>
+          <input id="report-date-from" class="text-field custom-report-date" type="date">
+        </label>
+        <label class="custom-report-field" for="report-date-to">
+          <span data-i18n="reportToDate">Đến ngày</span>
+          <input id="report-date-to" class="text-field custom-report-date" type="date">
+        </label>
+      </div>
+      <p id="custom-report-error" class="custom-report-error hidden" role="alert"></p>
       <div id="period-reports" class="period-reports" aria-live="polite">
         <p class="report-loading" data-i18n="loadingReport">Đang tải báo cáo...</p>
       </div>
@@ -127,7 +138,7 @@
           </div>
           <input id="transaction-type" type="hidden" value="expense">
           <label class="field-label" for="amount" data-i18n="amount">Số tiền</label>
-          <div class="amount-field"><input id="amount" name="amount" type="number" min="1" step="any" placeholder="0" required><span>₫ VND</span></div>
+          <div class="amount-field"><input id="amount" name="amount" type="text" inputmode="numeric" placeholder="0" required><span>₫ VND</span></div>
           <label class="field-label" for="name" data-i18n="transactionName">Tên giao dịch</label>
           <input class="text-field" id="name" name="name" type="text" maxlength="120" placeholder="Ví dụ: Ăn uống, Lương..." data-i18n-placeholder="namePlaceholder" required>
           <div class="form-row">

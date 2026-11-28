@@ -25,6 +25,7 @@ else:
     APP_DIR = os.path.dirname(os.path.abspath(__file__))
 
 DATA_FILE = os.path.join(APP_DIR, "expenses.json")
+ITEM_TAGS_FILE = os.path.join(APP_DIR, "item_tags.json")
 DAYS_RETENTION = 365
 DATA_LOCK = threading.RLock()
 MAX_REQUEST_BODY = 1024 * 1024
@@ -55,6 +56,19 @@ def strip_accents(text):
     return " ".join(text.split()).title()
 
 
+def normalized_item_name(name):
+    return strip_accents(name).lower()
+
+
+def validate_tag(tag):
+    if not isinstance(tag, str):
+        raise ValueError("Tag phải là văn bản.")
+    tag = tag.strip()
+    if len(tag) > 50:
+        raise ValueError("Tag không được vượt quá 50 ký tự.")
+    return tag
+
+
 def get_cutoff_date():
     return (datetime.now() - timedelta(days=DAYS_RETENTION)).date()
 
@@ -77,6 +91,68 @@ def load_data():
 def save_data(data):
     with open(DATA_FILE, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
+
+
+def load_item_tags():
+    with DATA_LOCK:
+        if os.path.exists(ITEM_TAGS_FILE):
+            with open(ITEM_TAGS_FILE, "r", encoding="utf-8") as f:
+                mapping = json.load(f)
+            if not isinstance(mapping, dict):
+                raise ValueError("Dữ liệu item_tags.json phải là một đối tượng.")
+            cleaned = {}
+            for name, tag in mapping.items():
+                if not isinstance(name, str) or not isinstance(tag, str):
+                    raise ValueError("item_tags.json có ánh xạ không hợp lệ.")
+                key = normalized_item_name(name)
+                clean_tag = validate_tag(tag)
+                if key and clean_tag:
+                    cleaned[key] = clean_tag
+            data = load_data()
+            if any("tag" in item for item in data):
+                for item in data:
+                    item.pop("tag", None)
+                save_data(data)
+            return cleaned
+
+        data = load_data()
+        mapping = {}
+        for item in data:
+            legacy_tag = item.get("tag", "")
+            if legacy_tag:
+                clean_tag = validate_tag(legacy_tag)
+                name = item.get("name", "")
+                if not isinstance(name, str) or not name.strip():
+                    raise ValueError("Không thể chuyển tag của giao dịch thiếu tên.")
+                mapping[normalized_item_name(name)] = clean_tag
+        save_item_tags(mapping)
+        if any("tag" in item for item in data):
+            for item in data:
+                item.pop("tag", None)
+            save_data(data)
+        return mapping
+
+
+def save_item_tags(mapping):
+    with DATA_LOCK:
+        if not isinstance(mapping, dict):
+            raise ValueError("Ánh xạ tag của mặt hàng không hợp lệ.")
+        cleaned = {}
+        for name, tag in mapping.items():
+            if not isinstance(name, str) or not name.strip():
+                raise ValueError("Tên mặt hàng trong ánh xạ tag không hợp lệ.")
+            key = normalized_item_name(name)
+            clean_tag = validate_tag(tag)
+            if key and clean_tag:
+                cleaned[key] = clean_tag
+        with open(ITEM_TAGS_FILE, "w", encoding="utf-8") as f:
+            json.dump(cleaned, f, ensure_ascii=False, indent=2)
+
+
+def resolve_item_tags(data, mapping):
+    for item in data:
+        item["tag"] = mapping.get(normalized_item_name(item.get("name", "")), "")
+    return data
 
 
 def format_vnd(amount):
@@ -125,29 +201,31 @@ def check_and_prune():
             print(f"✅ Đã sao lưu dữ liệu vào file: {backup_name}")
 
         active_data = [d for d in data if parse_date(d["date"]) and parse_date(d["date"]) >= cutoff]
-        save_data(active_data)
+        with DATA_LOCK:
+            save_data(active_data)
         print("🧹 Đã dọn dẹp các mục cũ hơn 1 năm thành công.\n")
 
 
 def prune_expired_for_web():
     """Back up the existing file before automatically pruning expired entries."""
-    data = load_data()
-    cutoff = get_cutoff_date()
-    expired = [item for item in data if parse_date(item.get("date", "")) and
-               parse_date(item.get("date", "")) < cutoff]
-    if not expired:
-        return
+    with DATA_LOCK:
+        data = load_data()
+        cutoff = get_cutoff_date()
+        expired = [item for item in data if parse_date(item.get("date", "")) and
+                   parse_date(item.get("date", "")) < cutoff]
+        if not expired:
+            return
 
-    timestamp = int(datetime.now().timestamp() * 1000)
-    backup_name = os.path.join(APP_DIR, f"finance_backup_{timestamp}.json")
-    with open(backup_name, "w", encoding="utf-8") as backup_file:
-        json.dump(data, backup_file, ensure_ascii=False, indent=2)
+        timestamp = int(datetime.now().timestamp() * 1000)
+        backup_name = os.path.join(APP_DIR, f"finance_backup_{timestamp}.json")
+        with open(backup_name, "w", encoding="utf-8") as backup_file:
+            json.dump(data, backup_file, ensure_ascii=False, indent=2)
 
-    active_data = [
-        item for item in data
-        if parse_date(item.get("date", "")) and parse_date(item.get("date", "")) >= cutoff
-    ]
-    save_data(active_data)
+        active_data = [
+            item for item in data
+            if parse_date(item.get("date", "")) and parse_date(item.get("date", "")) >= cutoff
+        ]
+        save_data(active_data)
     display_path = backup_name.encode("ascii", "backslashreplace").decode("ascii")
     _console_print(
         f"WARNING: Saved a backup of {len(expired)} expired transactions to "
@@ -191,6 +269,9 @@ def validate_transaction(payload, existing=None):
     note = payload.get("note", record.get("note", ""))
     if not isinstance(note, str):
         raise ValueError("Ghi chú phải là văn bản.")
+
+    if "tag" in payload:
+        validate_tag(payload["tag"])
 
     record.update({
         "type": tx_type,
@@ -268,6 +349,14 @@ class FinanceRequestHandler(BaseHTTPRequestHandler):
         if path == "/LiemFinance.ico":
             self._send_file("web/LiemFinance.ico", "image/x-icon")
             return
+        if path == "/api/item-tags":
+            try:
+                with DATA_LOCK:
+                    mapping = load_item_tags()
+                self._send_json(200, mapping)
+            except (OSError, json.JSONDecodeError, ValueError) as error:
+                self._send_json(500, {"error": f"Không thể đọc tag mặt hàng: {error}"})
+            return
         if path == "/api/reports/dashboard":
             try:
                 with DATA_LOCK:
@@ -312,6 +401,90 @@ class FinanceRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(200, report)
             except (OSError, json.JSONDecodeError, ValueError) as error:
                 self._send_json(500, {"error": f"Không thể tạo báo cáo thu chi: {error}"})
+            return
+        if path == "/api/reports/tags":
+            try:
+                query = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+                period = query.get("period", ["all"])[0]
+                tx_type = query.get("type", ["expense"])[0]
+                if period not in ("today", "this_week", "this_month", "this_year", "all"):
+                    raise RequestValidationError("Mốc thời gian thống kê tag không hợp lệ.")
+                if tx_type not in ("expense", "income", "all"):
+                    raise RequestValidationError("Loại giao dịch thống kê tag không hợp lệ.")
+
+                with DATA_LOCK:
+                    mapping = load_item_tags()
+                    data = resolve_item_tags(load_data(), mapping)
+                today = datetime.now().date()
+                period_start = {
+                    "today": today,
+                    "this_week": today - timedelta(days=today.weekday()),
+                    "this_month": today.replace(day=1),
+                    "this_year": today.replace(month=1, day=1),
+                }.get(period)
+                groups = {}
+                for item in data:
+                    item_date = parse_date(item.get("date", ""))
+                    if not item_date or (period_start and not period_start <= item_date <= today):
+                        continue
+                    item_type = item.get("type", "expense")
+                    if tx_type != "all" and item_type != tx_type:
+                        continue
+                    tag = item.get("tag", "")
+                    group_key = normalized_item_name(tag) if tag else "untagged"
+                    group = groups.setdefault(group_key, {
+                        "tag": tag if tag else "untagged",
+                        "amount": 0.0,
+                        "items_by_name": {},
+                    })
+                    group["amount"] += float(item.get("amount", 0))
+                    name = item.get("name", "")
+                    item_key = normalized_item_name(name)
+                    item_group = group["items_by_name"].setdefault(item_key, {
+                        "name": name,
+                        "amount": 0.0,
+                        "count": 0,
+                        "transactions": [],
+                    })
+                    item_group["amount"] += float(item.get("amount", 0))
+                    item_group["count"] += 1
+                    item_group["transactions"].append(item)
+
+                total = sum(group["amount"] for group in groups.values())
+                for group in groups.values():
+                    group["percentage"] = (
+                        round(group["amount"] / total * 100, 2) if total else 0
+                    )
+                    items = list(group.pop("items_by_name").values())
+                    for item_group in items:
+                        item_group["transactions"].sort(
+                            key=lambda item: (
+                                item.get("date", ""), str(item.get("id", ""))
+                            ),
+                            reverse=True,
+                        )
+                    group["items"] = sorted(
+                        items, key=lambda item: (-item["amount"], item["name"].lower())
+                    )
+                    group["item_count"] = len(items)
+                    group["transaction_count"] = sum(
+                        item["count"] for item in items
+                    )
+                results = sorted(
+                    groups.values(),
+                    key=lambda group: (-group["amount"], group["tag"].lower()),
+                )
+                self._send_json(200, {
+                    "period": period,
+                    "type": tx_type,
+                    "total": total,
+                    "count": sum(group["transaction_count"] for group in results),
+                    "tags": results,
+                })
+            except RequestValidationError as error:
+                self._send_json(400, {"error": str(error)})
+            except (OSError, json.JSONDecodeError, ValueError) as error:
+                self._send_json(500, {"error": f"Không thể tạo thống kê theo tag: {error}"})
             return
         if path == "/api/reports/chart":
             try:
@@ -390,12 +563,13 @@ class FinanceRequestHandler(BaseHTTPRequestHandler):
             self._send_json(404, {"error": "Không tìm thấy đường dẫn."})
             return
 
-        query = parse_qs(urlparse(self.path).query)
+        query = parse_qs(urlparse(self.path).query, keep_blank_values=True)
         try:
             keyword = strip_accents(query.get("q", [""])[0]).lower()
             tx_type = query.get("type", ["all"])[0]
             period = query.get("period", ["all"])[0]
             sort = query.get("sort", ["date_desc"])[0]
+            tag_filter = query.get("tag", [None])[0]
             if tx_type not in ("all", "expense", "income"):
                 raise RequestValidationError("Bộ lọc loại giao dịch không hợp lệ.")
             valid_periods = (
@@ -441,7 +615,8 @@ class FinanceRequestHandler(BaseHTTPRequestHandler):
                     raise RequestValidationError("Ngày bắt đầu không thể sau ngày kết thúc.")
 
             with DATA_LOCK:
-                data = load_data()
+                mapping = load_item_tags()
+                data = resolve_item_tags(load_data(), mapping)
             filtered = []
             for item in data:
                 item_date = parse_date(item.get("date", ""))
@@ -451,6 +626,14 @@ class FinanceRequestHandler(BaseHTTPRequestHandler):
                     continue
                 if tx_type != "all" and item.get("type", "expense") != tx_type:
                     continue
+                if tag_filter is not None:
+                    item_tag = strip_accents(item.get("tag", "")).lower()
+                    normalized_filter = strip_accents(tag_filter).lower()
+                    if normalized_filter in ("", "untagged"):
+                        if item_tag:
+                            continue
+                    elif item_tag != normalized_filter:
+                        continue
                 if keyword and keyword not in strip_accents(item.get("name", "")).lower() \
                         and keyword not in strip_accents(item.get("note", "")).lower():
                     continue
@@ -464,7 +647,8 @@ class FinanceRequestHandler(BaseHTTPRequestHandler):
                     name = item.get("name", "")
                     key = strip_accents(name).lower()
                     category = categories.setdefault(key, {
-                        "name": name, "amount": 0, "count": 0, "transactions": []
+                        "name": name, "tag": item.get("tag", ""),
+                        "amount": 0, "count": 0, "transactions": []
                     })
                     category["amount"] += float(item.get("amount", 0))
                     category["count"] += 1
@@ -500,11 +684,26 @@ class FinanceRequestHandler(BaseHTTPRequestHandler):
         try:
             payload = self._read_json()
             record = validate_transaction(payload)
+            tag = validate_tag(payload["tag"]) if "tag" in payload else None
             with DATA_LOCK:
+                item_tags = load_item_tags()
+                if tag is not None:
+                    key = normalized_item_name(record["name"])
+                    if tag:
+                        item_tags[key] = tag
+                    else:
+                        item_tags.pop(key, None)
                 data = load_data()
                 record["id"] = uuid.uuid4().hex
-                data.append(record)
-                save_data(data)
+                with DATA_LOCK:
+                    data = load_data()
+                    with DATA_LOCK:
+                        data = load_data()
+                        data.append(record)
+                        save_data(data)
+                if tag is not None:
+                    save_item_tags(item_tags)
+                record["tag"] = item_tags.get(normalized_item_name(record["name"]), "")
             self._send_json(201, record)
         except ValueError as error:
             self._send_json(400, {"error": str(error)})
@@ -512,13 +711,43 @@ class FinanceRequestHandler(BaseHTTPRequestHandler):
             self._send_json(500, {"error": f"Không thể lưu giao dịch: {error}"})
 
     def do_PUT(self):
+        if urlparse(self.path).path == "/api/item-tags":
+            try:
+                payload = self._read_json()
+                if not isinstance(payload, dict):
+                    raise ValueError("Nội dung tag phải là một đối tượng JSON.")
+                name = payload.get("name")
+                if not isinstance(name, str) or not name.strip():
+                    raise ValueError("Tên mặt hàng không được để trống.")
+                tag = validate_tag(payload.get("tag"))
+                key = normalized_item_name(name)
+                with DATA_LOCK:
+                    mapping = load_item_tags()
+                    if tag:
+                        mapping[key] = tag
+                    else:
+                        mapping.pop(key, None)
+                    save_item_tags(mapping)
+                self._send_json(200, {
+                    "name": strip_accents(name),
+                    "tag": tag,
+                    "mapping": mapping,
+                })
+            except ValueError as error:
+                self._send_json(400, {"error": str(error)})
+            except (OSError, json.JSONDecodeError) as error:
+                self._send_json(500, {"error": f"Không thể cập nhật tag mặt hàng: {error}"})
+            return
+
         target_id = self._transaction_id()
         if target_id is None:
             self._send_json(404, {"error": "Không tìm thấy giao dịch."})
             return
         try:
             payload = self._read_json()
+            tag = validate_tag(payload["tag"]) if "tag" in payload else None
             with DATA_LOCK:
+                item_tags = load_item_tags()
                 data = load_data()
                 index = next(
                     (i for i, item in enumerate(data) if str(item.get("id", "")) == target_id),
@@ -529,8 +758,19 @@ class FinanceRequestHandler(BaseHTTPRequestHandler):
                     return
                 updated = validate_transaction(payload, data[index])
                 updated["id"] = data[index]["id"]
+                if tag is not None:
+                    key = normalized_item_name(updated["name"])
+                    if tag:
+                        item_tags[key] = tag
+                    else:
+                        item_tags.pop(key, None)
                 data[index] = updated
                 save_data(data)
+                if tag is not None:
+                    save_item_tags(item_tags)
+                updated["tag"] = item_tags.get(
+                    normalized_item_name(updated["name"]), ""
+                )
             self._send_json(200, updated)
         except ValueError as error:
             self._send_json(400, {"error": str(error)})
@@ -560,6 +800,8 @@ class FinanceRequestHandler(BaseHTTPRequestHandler):
 
 
 def run_web_server(port=8765, open_browser=True):
+    with DATA_LOCK:
+        load_item_tags()
     prune_expired_for_web()
     try:
         server = ThreadingHTTPServer(("127.0.0.1", port), FinanceRequestHandler)
@@ -760,8 +1002,18 @@ def edit_or_delete_transaction():
     if action == "2":
         confirm = input(f"Bạn có chắc muốn xóa '{item['name']}' ({format_vnd(item['amount'])})? (y/n): ").strip().lower()
         if confirm == "y":
-            data.pop(idx_found)
-            save_data(data)
+            with DATA_LOCK:
+                data = load_data()
+                current_index = next(
+                    (i for i, current in enumerate(data)
+                     if str(current.get("id", "")) == target_id),
+                    None,
+                )
+                if current_index is None:
+                    print("❌ Không tìm thấy bản ghi với ID trên.")
+                    return
+                data.pop(current_index)
+                save_data(data)
             print("✅ Đã xóa giao dịch thành công.")
         else:
             print("Đã hủy thao tác xóa.")
@@ -807,7 +1059,18 @@ def edit_or_delete_transaction():
         if new_note:
             item["note"] = new_note
 
-        save_data(data)
+        with DATA_LOCK:
+            current_data = load_data()
+            current_index = next(
+                (i for i, current in enumerate(current_data)
+                 if str(current.get("id", "")) == target_id),
+                None,
+            )
+            if current_index is None:
+                print("❌ Không tìm thấy bản ghi với ID trên.")
+                return
+            current_data[current_index] = item
+            save_data(current_data)
         print("✅ Đã cập nhật giao dịch thành công.")
 
 
@@ -906,7 +1169,9 @@ def view_dashboard():
 # --- NHẬP & XUẤT DỮ LIỆU ---
 
 def export_data():
-    data = load_data()
+    with DATA_LOCK:
+        item_tags = load_item_tags()
+        data = resolve_item_tags(load_data(), item_tags)
     print("\n1. Xuất file JSON")
     print("2. Xuất file CSV")
     choice = input("Chọn định dạng (1/2): ").strip()
@@ -920,7 +1185,9 @@ def export_data():
     elif choice == "2":
         file_name = f"finance_export_{ts}.csv"
         with open(file_name, "w", newline="", encoding="utf-8-sig") as f:
-            writer = csv.DictWriter(f, fieldnames=["id", "type", "name", "amount", "date", "note"])
+            writer = csv.DictWriter(
+                f, fieldnames=["id", "type", "name", "amount", "date", "note", "tag"]
+            )
             writer.writeheader()
             for row in data:
                 r = row.copy()
@@ -928,6 +1195,8 @@ def export_data():
                     r["type"] = "expense"
                 if "note" not in r:
                     r["note"] = ""
+                if "tag" not in r:
+                    r["tag"] = ""
                 writer.writerow(r)
         print(f"✅ Đã xuất CSV: {file_name}")
 
@@ -955,37 +1224,49 @@ def import_data():
                         "name": row.get("name", ""),
                         "amount": float(row.get("amount", 0)),
                         "date": row.get("date", ""),
-                        "note": row.get("note", "")
+                        "note": row.get("note", ""),
+                        "tag": row.get("tag", "")
                     })
         else:
             print("❌ Chỉ hỗ trợ định dạng .json hoặc .csv")
             return
 
-        current_data = load_data()
         imported = 0
         ignored = 0
 
-        for item in incoming:
-            entry_date = parse_date(item.get("date", ""))
-            try:
-                amt = float(item.get("amount", 0))
-            except (ValueError, TypeError):
-                amt = 0
+        with DATA_LOCK:
+            item_tags = load_item_tags()
+            current_data = load_data()
+            tags_changed = False
+            for item in incoming:
+                entry_date = parse_date(item.get("date", ""))
+                try:
+                    amt = float(item.get("amount", 0))
+                except (ValueError, TypeError):
+                    amt = 0
 
-            if item.get("name") and amt > 0 and entry_date and entry_date >= cutoff:
-                current_data.append({
-                    "id": str(item.get("id", int(datetime.now().timestamp() * 1000))),
-                    "type": item.get("type", "expense"),
-                    "name": strip_accents(item["name"]),
-                    "amount": amt,
-                    "date": item["date"],
-                    "note": item.get("note", "")
-                })
-                imported += 1
-            else:
-                ignored += 1
+                if item.get("name") and amt > 0 and entry_date and entry_date >= cutoff:
+                    tag = item.get("tag", "")
+                    name = strip_accents(item["name"])
+                    clean_tag = tag.strip()[:50] if isinstance(tag, str) else ""
+                    if clean_tag:
+                        item_tags[normalized_item_name(name)] = clean_tag
+                        tags_changed = True
+                    current_data.append({
+                        "id": str(item.get("id", int(datetime.now().timestamp() * 1000))),
+                        "type": item.get("type", "expense"),
+                        "name": name,
+                        "amount": amt,
+                        "date": item["date"],
+                        "note": item.get("note", ""),
+                    })
+                    imported += 1
+                else:
+                    ignored += 1
 
-        save_data(current_data)
+            save_data(current_data)
+            if tags_changed:
+                save_item_tags(item_tags)
         print(f"✅ Đã nhập thành công: {imported} mục.")
         if ignored > 0:
             print(f"⚠️  Bỏ qua {ignored} mục (dữ liệu sai định dạng hoặc cũ hơn 1 năm).")
@@ -997,6 +1278,8 @@ def import_data():
 # --- MENU CHÍNH ---
 
 def main():
+    with DATA_LOCK:
+        load_item_tags()
     check_and_prune()
 
     while True:

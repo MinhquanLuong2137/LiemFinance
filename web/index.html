@@ -13,7 +13,7 @@
   <header class="topbar">
     <a class="brand" href="/" aria-label="LiemFinance trang chủ" data-i18n-aria-label="brandHome">
       <img src="LiemFinance.ico" alt="" width="42" height="42">
-      <span class="brand-copy"><strong>LiemFinance</strong><small>PERSONAL FINANCE v1.0.2</small></span>
+      <span class="brand-copy"><strong>LiemFinance</strong><small>PERSONAL FINANCE v1.0.5</small></span>
     </a>
     <div class="topbar-right">
       <div class="header-controls">
@@ -125,6 +125,27 @@
       </article>
     </section>
 
+    <section class="panel tag-stats-panel" aria-labelledby="tag-stats-title">
+      <div class="panel-heading">
+        <div><p class="eyebrow" data-i18n="tagStatsEyebrow">PHÂN TÍCH THEO NHÓM</p><h2 id="tag-stats-title" data-i18n="tagStatsTitle">Thống kê theo Tag</h2></div>
+        <label class="chart-period-control" for="tag-stats-period">
+          <span data-i18n="time">Thời gian</span>
+          <select id="tag-stats-period" class="filter-select">
+            <option value="today" data-i18n="today">Hôm nay</option>
+            <option value="this_week" data-i18n="thisWeek">Tuần này</option>
+            <option value="this_month" data-i18n="thisMonth">Tháng này</option>
+            <option value="this_year" data-i18n="thisYear">Năm nay</option>
+            <option value="all" data-i18n="allTime">Toàn bộ thời gian</option>
+          </select>
+        </label>
+      </div>
+      <div class="tag-type-switch" role="group" aria-label="Loại giao dịch" data-i18n-aria-label="transactionType">
+        <button class="tag-type-button is-active" type="button" data-tag-type="expense" data-i18n="expense">Chi tiêu</button>
+        <button class="tag-type-button" type="button" data-tag-type="income" data-i18n="income">Thu nhập</button>
+      </div>
+      <div id="tag-statistics" class="tag-statistics" aria-live="polite"></div>
+    </section>
+
     <section class="workspace-grid">
       <article class="panel form-panel">
         <div class="panel-heading">
@@ -140,7 +161,14 @@
           <label class="field-label" for="amount" data-i18n="amount">Số tiền</label>
           <div class="amount-field"><input id="amount" name="amount" type="text" inputmode="numeric" placeholder="0" required><span>₫ VND</span></div>
           <label class="field-label" for="name" data-i18n="transactionName">Tên giao dịch</label>
-          <input class="text-field" id="name" name="name" type="text" maxlength="120" placeholder="Ví dụ: Ăn uống, Lương..." data-i18n-placeholder="namePlaceholder" required>
+          <div class="autocomplete-wrap">
+            <input class="text-field" id="name" name="name" type="text" maxlength="120" placeholder="Ví dụ: Ăn uống, Lương..." data-i18n-placeholder="namePlaceholder" autocomplete="off" aria-autocomplete="list" aria-controls="name-suggestions" aria-expanded="false" required>
+            <div id="name-suggestions" class="autocomplete-list hidden" role="listbox"></div>
+          </div>
+          <label class="field-label" for="tag" data-i18n="tag">Tag</label>
+          <input class="text-field" id="tag" name="tag" type="text" maxlength="50" placeholder="Thêm tag..." data-i18n-placeholder="tagPlaceholder">
+          <p class="field-hint" data-i18n="tagHint">Tag này áp dụng cho mọi giao dịch trước đây và sau này của mặt hàng này.</p>
+          <div id="tag-suggestions" class="tag-suggestions" aria-label="Gợi ý tag" data-i18n-aria-label="tagSuggestions"></div>
           <div class="form-row">
             <div><label class="field-label" for="date" data-i18n="transactionDate">Ngày giao dịch</label><input class="text-field" id="date" name="date" type="date" required></div>
             <div><label class="field-label" for="note"><span data-i18n="note">Ghi chú</span> <span class="optional" data-i18n="optional">(không bắt buộc)</span></label><input class="text-field" id="note" name="note" type="text" maxlength="300" placeholder="Thêm ghi chú..." data-i18n-placeholder="notePlaceholder"></div>
@@ -165,6 +193,7 @@
           <select id="type-filter" class="filter-select" aria-label="Lọc theo loại" data-i18n-aria-label="filterType">
             <option value="all" data-i18n="allTypes">Tất cả loại</option><option value="income" data-i18n="income">Thu nhập</option><option value="expense" data-i18n="expense">Chi tiêu</option>
           </select>
+          <select id="tag-filter" class="filter-select" aria-label="Lọc theo tag" data-i18n-aria-label="filterTag"></select>
         </div>
         <div class="list-controls">
           <div class="filter-group">
@@ -228,6 +257,13 @@
       </article>
     </section>
     <footer class="footer-note"><span class="status-dot"></span> <span data-i18n="localStorageNote">Giao dịch được lưu cục bộ trong</span> <code>expenses.json</code></footer>
+  </main>
+  <main id="goodbye-screen" class="goodbye-screen hidden" aria-live="polite">
+    <div class="goodbye-card">
+      <span class="goodbye-mark" aria-hidden="true">✓</span>
+      <h1 tabindex="-1" data-i18n="goodbyeTitle">LiemFinance đã dừng an toàn</h1>
+      <p data-i18n="goodbyeMessage">Bạn có thể đóng tab trình duyệt này.</p>
+    </div>
   </main>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 </body>

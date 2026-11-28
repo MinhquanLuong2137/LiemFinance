@@ -5,7 +5,11 @@ const state = {
   visibleTransactions: [],
   dashboardReport: null,
   chartReport: null,
+  tagReport: null,
+  tagReportType: "expense",
+  itemTags: {},
   expandedRows: new Set(),
+  nameSuggestionIndex: -1,
   showAllTransactions: false,
   editingId: null,
   requestId: 0,
@@ -47,6 +51,23 @@ const messages = {
     transactionType: "Loại giao dịch", expense: "Chi tiêu", income: "Thu nhập",
     amount: "Số tiền", transactionName: "Tên giao dịch",
     namePlaceholder: "Ví dụ: Ăn uống, Lương...", transactionDate: "Ngày giao dịch",
+    tag: "Tag", tagPlaceholder: "Thêm tag...", tagSuggestions: "Gợi ý tag",
+    tagHint: "Tag này áp dụng cho mọi giao dịch trước đây và sau này của mặt hàng này.",
+    invalidTag: "Tag phải là văn bản.", tagTooLong: "Tag không được vượt quá 50 ký tự.",
+    filterTag: "Lọc theo tag", allTags: "Tất cả tag", untagged: "Chưa gắn tag",
+    tagStatsEyebrow: "PHÂN TÍCH THEO NHÓM", tagStatsTitle: "Thống kê theo Tag",
+    tagReportError: "Không thể tạo thống kê theo tag.",
+    invalidTagPeriod: "Mốc thời gian thống kê tag không hợp lệ.",
+    invalidTagType: "Loại giao dịch thống kê tag không hợp lệ.",
+    tagShare: "Tỷ trọng", tagCount: (count) => `${count} giao dịch`,
+    itemCount: (count) => `${count} mặt hàng`,
+    editTag: "Sửa tag", saveTag: "Lưu", cancelTagEdit: "Hủy",
+    tagForItem: (name) => `Tag cho ${name}`, tagUpdated: "Đã cập nhật tag mặt hàng.",
+    itemTagError: "Không thể cập nhật tag mặt hàng.",
+    emptyItemName: "Tên mặt hàng không được để trống.",
+    noTagStats: "Chưa có giao dịch trong khoảng thời gian này.",
+    autocompleteLabel: "Gợi ý tên giao dịch", goodbyeTitle: "LiemFinance đã dừng an toàn",
+    goodbyeMessage: "Bạn có thể đóng tab trình duyệt này.",
     note: "Ghi chú", optional: "(không bắt buộc)", notePlaceholder: "Thêm ghi chú...",
     cancelEdit: "Hủy sửa", saveTransaction: "Lưu giao dịch", updateTransaction: "Cập nhật giao dịch",
     editTransaction: "Sửa giao dịch",
@@ -129,6 +150,23 @@ const messages = {
     transactionType: "Transaction type", expense: "Expense", income: "Income",
     amount: "Amount", transactionName: "Transaction name",
     namePlaceholder: "E.g. Groceries, Salary...", transactionDate: "Transaction date",
+    tag: "Tag", tagPlaceholder: "Add a tag...", tagSuggestions: "Tag suggestions",
+    tagHint: "This tag applies to all past and future transactions for this item.",
+    invalidTag: "Tag must be text.", tagTooLong: "Tag must be 50 characters or fewer.",
+    filterTag: "Filter by tag", allTags: "All tags", untagged: "Untagged",
+    tagStatsEyebrow: "BREAKDOWN BY TAG", tagStatsTitle: "Statistics by Tag",
+    tagReportError: "Unable to create statistics by tag.",
+    invalidTagPeriod: "Invalid tag statistics period.",
+    invalidTagType: "Invalid transaction type for tag statistics.",
+    tagShare: "Share", tagCount: (count) => `${count} transactions`,
+    itemCount: (count) => `${count} items`,
+    editTag: "Edit tag", saveTag: "Save", cancelTagEdit: "Cancel",
+    tagForItem: (name) => `Tag for ${name}`, tagUpdated: "Item tag updated.",
+    itemTagError: "Unable to update item tag.",
+    emptyItemName: "Item name cannot be empty.",
+    noTagStats: "No transactions in this period.",
+    autocompleteLabel: "Transaction name suggestions", goodbyeTitle: "LiemFinance has safely stopped",
+    goodbyeMessage: "You can now close this browser tab.",
     note: "Note", optional: "(optional)", notePlaceholder: "Add a note...",
     cancelEdit: "Cancel edit", saveTransaction: "Save transaction", updateTransaction: "Update transaction",
     editTransaction: "Edit transaction",
@@ -199,6 +237,11 @@ function translatedError(message) {
   const knownErrors = [
     ["Không thể đọc dữ liệu giao dịch:", "loadTransactionsError"],
     ["Không thể tạo báo cáo thu chi:", "reportError"],
+    ["Không thể tạo thống kê theo tag:", "tagReportError"],
+    ["Không thể đọc tag mặt hàng:", "itemTagError"],
+    ["Không thể cập nhật tag mặt hàng:", "itemTagError"],
+    ["Mốc thời gian thống kê tag không hợp lệ.", "invalidTagPeriod"],
+    ["Loại giao dịch thống kê tag không hợp lệ.", "invalidTagType"],
     ["Bộ lọc loại giao dịch không hợp lệ.", "invalidTypeFilter"],
     ["Bộ lọc thời gian không hợp lệ.", "invalidPeriod"],
     ["Thứ tự sắp xếp không hợp lệ.", "invalidSort"],
@@ -208,6 +251,9 @@ function translatedError(message) {
     ["Nội dung giao dịch phải là một đối tượng JSON.", "invalidData"],
     ["Loại giao dịch chỉ có thể là expense hoặc income.", "invalidType"],
     ["Tên giao dịch không được để trống.", "emptyName"],
+    ["Tag phải là văn bản.", "invalidTag"],
+    ["Tag không được vượt quá 50 ký tự.", "tagTooLong"],
+    ["Tên mặt hàng không được để trống.", "emptyItemName"],
     ["Số tiền không hợp lệ.", "invalidAmount"],
     ["Số tiền phải lớn hơn 0.", "invalidAmount"],
     ["Ngày giao dịch phải theo định dạng YYYY-MM-DD.", "invalidDate"],
@@ -270,6 +316,11 @@ function applyTranslations() {
     renderHorizontalChart();
     renderHistory();
   }
+  byId("name-suggestions").setAttribute("aria-label", t("autocompleteLabel"));
+  renderTagFilter();
+  renderTagSuggestions();
+  if (state.tagReport) renderTagStatistics();
+  if (!byId("name-suggestions").classList.contains("hidden")) renderNameSuggestions();
   updateShowMoreButton();
 }
 
@@ -320,6 +371,289 @@ function normalizeSearch(value) {
     .trim();
 }
 
+function getNameSuggestions() {
+  const type = byId("transaction-type").value;
+  const keyword = normalizeSearch(byId("name").value);
+  const grouped = new Map();
+  state.transactions.forEach((item, index) => {
+    if ((item.type || "expense") !== type) return;
+    const key = normalizeSearch(item.name);
+    if (!key || (keyword && !key.includes(keyword))) return;
+    const candidate = grouped.get(key) || {
+      name: item.name,
+      count: 0,
+      recentDate: "",
+      recentIndex: -1
+    };
+    candidate.count += 1;
+    if (item.date > candidate.recentDate ||
+        (item.date === candidate.recentDate && index > candidate.recentIndex)) {
+      candidate.name = item.name;
+      candidate.recentDate = item.date;
+      candidate.recentIndex = index;
+    }
+    grouped.set(key, candidate);
+  });
+  return [...grouped.values()]
+    .sort((left, right) =>
+      right.count - left.count ||
+      right.recentDate.localeCompare(left.recentDate) ||
+      left.name.localeCompare(right.name, state.language))
+    .slice(0, 8);
+}
+
+function closeNameSuggestions() {
+  byId("name-suggestions").classList.add("hidden");
+  byId("name").setAttribute("aria-expanded", "false");
+}
+
+function renderNameSuggestions() {
+  const input = byId("name");
+  const list = byId("name-suggestions");
+  const suggestions = getNameSuggestions();
+  list.replaceChildren();
+  state.nameSuggestionIndex = -1;
+  if (document.activeElement !== input || !suggestions.length) {
+    closeNameSuggestions();
+    return;
+  }
+  suggestions.forEach((suggestion, index) => {
+    const option = document.createElement("button");
+    option.type = "button";
+    option.className = "autocomplete-option";
+    option.setAttribute("role", "option");
+    option.setAttribute("aria-selected", "false");
+    option.dataset.index = String(index);
+    option.textContent = suggestion.name;
+    list.append(option);
+  });
+  list.classList.remove("hidden");
+  input.setAttribute("aria-expanded", "true");
+}
+
+function getItemTag(name) {
+  return state.itemTags[normalizeSearch(name)] || "";
+}
+
+function fillTagForName(name) {
+  byId("tag").value = getItemTag(name);
+}
+
+function selectNameSuggestion(index) {
+  const suggestions = getNameSuggestions();
+  const suggestion = suggestions[index];
+  if (!suggestion) return;
+  byId("name").value = suggestion.name;
+  fillTagForName(suggestion.name);
+  closeNameSuggestions();
+}
+
+function renderTagFilter() {
+  const select = byId("tag-filter");
+  if (!select) return;
+  const selected = select.value;
+  const tags = new Map();
+  state.transactions.forEach((item) => {
+    const tag = String(item.tag || "").trim();
+    const key = normalizeSearch(tag);
+    if (tag && !tags.has(key)) tags.set(key, tag);
+  });
+  const options = [
+    { value: "all", label: t("allTags") },
+    { value: "untagged", label: t("untagged") },
+    ...[...tags.values()].sort((left, right) => left.localeCompare(right, state.language))
+      .map((tag) => ({ value: tag, label: tag }))
+  ];
+  select.replaceChildren();
+  options.forEach(({ value, label }) => {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = label;
+    select.append(option);
+  });
+  const selectedOption = options.find((option) =>
+    option.value === selected ||
+    (option.value !== "all" && option.value !== "untagged" &&
+      normalizeSearch(option.value) === normalizeSearch(selected))
+  );
+  select.value = selectedOption ? selectedOption.value : "all";
+}
+
+function renderTagSuggestions() {
+  const container = byId("tag-suggestions");
+  if (!container) return;
+  const suggestions = [
+    "food", "commuting", "entertainment", "bills", "shopping", "health", "other"
+  ];
+  const seen = new Set(suggestions.map(normalizeSearch));
+  Object.values(state.itemTags).forEach((tag) => {
+    const key = normalizeSearch(tag);
+    if (tag && !seen.has(key)) {
+      seen.add(key);
+      suggestions.push(tag);
+    }
+  });
+  state.transactions.forEach((item) => {
+    const tag = String(item.tag || "").trim();
+    const key = normalizeSearch(tag);
+    if (tag && !seen.has(key)) {
+      seen.add(key);
+      suggestions.push(tag);
+    }
+  });
+  container.replaceChildren();
+  suggestions.forEach((tag) => {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "tag-suggestion";
+    chip.textContent = tag;
+    chip.addEventListener("click", () => {
+      byId("tag").value = tag;
+      byId("tag").focus();
+    });
+    container.append(chip);
+  });
+}
+
+function displayTag(tag) {
+  return !tag || tag === "untagged" ? t("untagged") : tag;
+}
+
+function renderTagStatistics() {
+  const container = byId("tag-statistics");
+  if (!container || !state.tagReport) return;
+  container.replaceChildren();
+  const groups = state.tagReport.tags || [];
+  if (!groups.length) {
+    const empty = document.createElement("p");
+    empty.className = "tag-stats-empty";
+    empty.textContent = t("noTagStats");
+    container.append(empty);
+    return;
+  }
+  groups.forEach((group) => {
+    const section = document.createElement("section");
+    section.className = "tag-stat-row";
+    const heading = document.createElement("div");
+    heading.className = "tag-stat-heading";
+    const name = document.createElement("strong");
+    name.className = "tag-stat-name";
+    name.textContent = displayTag(group.tag);
+    const summary = document.createElement("span");
+    summary.className = "tag-stat-summary";
+    summary.textContent = `${currency.format(Number(group.amount))} · ${Number(group.percentage || 0).toLocaleString(
+      state.language === "en" ? "en-US" : "vi-VN",
+      { maximumFractionDigits: 2 }
+    )}% · ${t("itemCount", group.item_count)} · ${t("tagCount", group.transaction_count)}`;
+    heading.append(name, summary);
+
+    const track = document.createElement("div");
+    track.className = "tag-stat-track";
+    track.setAttribute("role", "progressbar");
+    track.setAttribute("aria-label", `${displayTag(group.tag)} ${t("tagShare")}`);
+    track.setAttribute("aria-valuemin", "0");
+    track.setAttribute("aria-valuemax", "100");
+    track.setAttribute("aria-valuenow", String(Number(group.percentage || 0)));
+    const bar = document.createElement("span");
+    bar.style.width = `${Math.max(0, Math.min(100, Number(group.percentage) || 0))}%`;
+    track.append(bar);
+
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "tag-stat-toggle";
+    toggle.setAttribute("aria-expanded", "false");
+    toggle.textContent = t("expandDetails");
+    const items = document.createElement("ul");
+    items.className = "tag-stat-items hidden";
+    (group.items || []).forEach((item) => {
+      const itemRow = document.createElement("li");
+      itemRow.className = "tag-stat-item";
+      const itemHeading = document.createElement("div");
+      itemHeading.className = "tag-stat-item-heading";
+      const itemName = document.createElement("span");
+      itemName.className = "tag-stat-item-name";
+      itemName.textContent = item.name;
+      const itemSummary = document.createElement("span");
+      itemSummary.className = "tag-stat-item-summary";
+      itemSummary.textContent =
+        `${currency.format(Number(item.amount))} · ${t("tagCount", item.count)}`;
+      const editButton = document.createElement("button");
+      editButton.type = "button";
+      editButton.className = "tag-item-edit";
+      editButton.textContent = t("editTag");
+      editButton.setAttribute("aria-expanded", "false");
+      editButton.setAttribute("aria-label", `${t("editTag")} ${item.name}`);
+
+      const editor = document.createElement("div");
+      editor.className = "tag-item-editor hidden";
+      const tagInput = document.createElement("input");
+      tagInput.className = "text-field";
+      tagInput.type = "text";
+      tagInput.maxLength = 50;
+      tagInput.value = getItemTag(item.name);
+      tagInput.setAttribute("aria-label", t("tagForItem", item.name));
+      const saveButton = document.createElement("button");
+      saveButton.type = "button";
+      saveButton.className = "tag-item-save";
+      saveButton.textContent = t("saveTag");
+      const cancelButton = document.createElement("button");
+      cancelButton.type = "button";
+      cancelButton.className = "tag-item-cancel";
+      cancelButton.textContent = t("cancelTagEdit");
+      saveButton.addEventListener("click", () => saveItemTag(item.name, tagInput.value));
+      cancelButton.addEventListener("click", () => {
+        editor.classList.add("hidden");
+        editButton.setAttribute("aria-expanded", "false");
+      });
+      editButton.addEventListener("click", () => {
+        const expanded = editButton.getAttribute("aria-expanded") !== "true";
+        editButton.setAttribute("aria-expanded", String(expanded));
+        editor.classList.toggle("hidden", !expanded);
+        if (expanded) tagInput.focus();
+      });
+      editor.append(tagInput, saveButton, cancelButton);
+      itemHeading.append(itemName, itemSummary, editButton);
+
+      const transactions = document.createElement("ul");
+      transactions.className = "tag-stat-transactions";
+      (item.transactions || []).forEach((transaction) => {
+        const entry = document.createElement("li");
+        const description = document.createElement("span");
+        description.textContent =
+          `${formatDate(transaction.date)} · ${transaction.note || t("noNote")}`;
+        const amount = document.createElement("strong");
+        amount.textContent = currency.format(Number(transaction.amount));
+        entry.append(description, amount);
+        transactions.append(entry);
+      });
+      itemRow.append(itemHeading, editor, transactions);
+      items.append(itemRow);
+    });
+    toggle.addEventListener("click", () => {
+      const expanded = toggle.getAttribute("aria-expanded") !== "true";
+      toggle.setAttribute("aria-expanded", String(expanded));
+      items.classList.toggle("hidden", !expanded);
+      toggle.textContent = t(expanded ? "collapseDetails" : "expandDetails");
+    });
+    section.append(heading, track, toggle, items);
+    container.append(section);
+  });
+}
+
+async function saveItemTag(name, tag) {
+  try {
+    const result = await request("/api/item-tags", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, tag })
+    });
+    state.itemTags = result.mapping;
+    if (await loadTransactions()) showToast(t("tagUpdated"), false);
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
 function showToast(message, isError) {
   const toast = byId("toast");
   toast.textContent = translatedError(message);
@@ -351,6 +685,8 @@ async function loadTransactions() {
   if (topSpending) filters.set("period", byId("top-period-filter").value);
   if (keyword) filters.set("q", keyword);
   if (!topSpending && type !== "all") filters.set("type", type);
+  const tagFilter = byId("tag-filter").value;
+  if (!topSpending && tagFilter && tagFilter !== "all") filters.set("tag", tagFilter);
   if (!topSpending) {
     filters.set("period", period);
     if (period === "day") filters.set("date", byId("specific-date").value);
@@ -365,23 +701,41 @@ async function loadTransactions() {
   const endpoint = topSpending ? "/api/transactions/top-spending" : "/api/transactions";
   const chartPeriod = byId("chart-period-filter").value;
   try {
-    const [transactions, visibleTransactions, dashboardReport, chartReport] = await Promise.all([
+    const tagPeriod = byId("tag-stats-period").value;
+    const [
+      transactions, visibleTransactions, dashboardReport, chartReport, tagReport, itemTags
+    ] = await Promise.all([
       request("/api/transactions"),
       request(`${endpoint}${query ? `?${query}` : ""}`),
       request("/api/reports/dashboard"),
-      request(`/api/reports/chart?period=${encodeURIComponent(chartPeriod)}`)
+      request(`/api/reports/chart?period=${encodeURIComponent(chartPeriod)}`),
+      request(`/api/reports/tags?period=${encodeURIComponent(tagPeriod)}&type=${encodeURIComponent(state.tagReportType)}`),
+      request("/api/item-tags")
     ]);
-    if (requestId !== state.requestId) return;
+    if (requestId !== state.requestId) return false;
+    if (tagFilter !== "all" && tagFilter !== "untagged" &&
+        !transactions.some((item) => normalizeSearch(item.tag) === normalizeSearch(tagFilter))) {
+      byId("tag-filter").value = "all";
+      return loadTransactions();
+    }
     state.transactions = transactions;
     state.visibleTransactions = visibleTransactions;
     state.dashboardReport = dashboardReport;
     state.chartReport = chartReport;
+    state.tagReport = tagReport;
+    state.itemTags = itemTags;
+    if (!byId("tag").value) fillTagForName(byId("name").value);
     renderSummary();
     renderPeriodReports();
     renderHorizontalChart();
     renderHistory();
+    renderTagFilter();
+    renderTagSuggestions();
+    renderTagStatistics();
+    return true;
   } catch (error) {
     if (requestId === state.requestId) showToast(error.message, true);
+    return false;
   }
 }
 
@@ -627,6 +981,13 @@ function appendItemDetails(container, item) {
 function createTransactionDetails(item) {
   const details = document.createElement("div");
   details.className = "accordion-details";
+  const tag = document.createElement("div");
+  tag.className = "detail-field";
+  const tagLabel = document.createElement("strong");
+  tagLabel.textContent = t("tag");
+  const tagValue = document.createElement("span");
+  tagValue.textContent = displayTag(item.tag);
+  tag.append(tagLabel, tagValue);
   const note = document.createElement("div");
   note.className = "detail-field";
   const noteLabel = document.createElement("strong");
@@ -641,7 +1002,7 @@ function createTransactionDetails(item) {
   const idValue = document.createElement("code");
   idValue.textContent = item.id || "—";
   id.append(idLabel, idValue);
-  details.append(note, id);
+  details.append(tag, note, id);
   appendItemDetails(details, item);
   return details;
 }
@@ -711,6 +1072,10 @@ function renderHistory() {
     } else {
       details.append(title);
     }
+    const tag = document.createElement("span");
+    tag.className = "tag-badge";
+    tag.textContent = displayTag(item.tag);
+    details.append(tag);
     identity.append(expandButton, mark, details);
     nameCell.append(identity);
 
@@ -811,6 +1176,7 @@ function startEditing(id) {
   selectType(item.type || "expense");
   byId("amount").value = formatAmountInputValue(item.amount);
   byId("name").value = item.name;
+  fillTagForName(item.name);
   byId("date").value = item.date;
   byId("note").value = item.note || "";
   byId("form-title").textContent = t("editTransaction");
@@ -831,7 +1197,8 @@ byId("transaction-form").addEventListener("submit", async (event) => {
     amount,
     name: byId("name").value,
     date: byId("date").value,
-    note: byId("note").value
+    note: byId("note").value,
+    tag: byId("tag").value
   };
   const editingId = state.editingId;
   try {
@@ -893,9 +1260,69 @@ byId("transaction-list").addEventListener("click", async (event) => {
 });
 
 document.querySelectorAll(".type-button").forEach((button) => {
-  button.addEventListener("click", () => selectType(button.dataset.type));
+  button.addEventListener("click", () => {
+    selectType(button.dataset.type);
+    renderNameSuggestions();
+  });
 });
 byId("cancel-edit").addEventListener("click", resetForm);
+byId("name").addEventListener("focus", renderNameSuggestions);
+byId("name").addEventListener("input", () => {
+  fillTagForName(byId("name").value);
+  renderNameSuggestions();
+});
+byId("name").addEventListener("change", () => fillTagForName(byId("name").value));
+byId("name").addEventListener("blur", closeNameSuggestions);
+byId("name").addEventListener("keydown", (event) => {
+  const list = byId("name-suggestions");
+  if (event.key === "Escape") {
+    closeNameSuggestions();
+    return;
+  }
+  if ((event.key === "ArrowDown" || event.key === "ArrowUp") &&
+      list.classList.contains("hidden")) renderNameSuggestions();
+  const options = [...list.querySelectorAll('[role="option"]')];
+  if (!options.length) return;
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    const direction = event.key === "ArrowDown" ? 1 : -1;
+    const current = Number.isInteger(state.nameSuggestionIndex) ? state.nameSuggestionIndex : -1;
+    state.nameSuggestionIndex = current < 0
+      ? (direction > 0 ? 0 : options.length - 1)
+      : (current + direction + options.length) % options.length;
+    options.forEach((option, index) => {
+      const active = index === state.nameSuggestionIndex;
+      option.setAttribute("aria-selected", String(active));
+      option.classList.toggle("is-active", active);
+    });
+  } else if (event.key === "Enter" && !list.classList.contains("hidden") &&
+      Number.isInteger(state.nameSuggestionIndex) && state.nameSuggestionIndex >= 0) {
+    event.preventDefault();
+    selectNameSuggestion(state.nameSuggestionIndex);
+  }
+});
+byId("name-suggestions").addEventListener("mousedown", (event) => event.preventDefault());
+byId("name-suggestions").addEventListener("click", (event) => {
+  const option = event.target.closest('[role="option"]');
+  if (option) selectNameSuggestion(Number(option.dataset.index));
+});
+document.addEventListener("pointerdown", (event) => {
+  if (!event.target.closest(".autocomplete-wrap")) closeNameSuggestions();
+});
+byId("tag-filter").addEventListener("change", () => {
+  state.showAllTransactions = false;
+  loadTransactions();
+});
+byId("tag-stats-period").addEventListener("change", loadTransactions);
+document.querySelectorAll(".tag-type-button").forEach((button) => {
+  button.addEventListener("click", () => {
+    state.tagReportType = button.dataset.tagType;
+    document.querySelectorAll(".tag-type-button").forEach((other) => {
+      other.classList.toggle("is-active", other === button);
+    });
+    loadTransactions();
+  });
+});
 let searchTimer;
 byId("search").addEventListener("input", () => {
   state.showAllTransactions = false;
@@ -980,7 +1407,11 @@ byId("shutdown-button").addEventListener("click", async () => {
   if (!window.confirm(t("shutdownConfirm"))) return;
   try {
     await request("/api/shutdown", { method: "POST" });
-    showToast(t("shuttingDown"), false);
+    byId("toast").classList.remove("is-visible");
+    document.querySelector(".topbar").classList.add("hidden");
+    document.querySelector(".page").classList.add("hidden");
+    byId("goodbye-screen").classList.remove("hidden");
+    byId("goodbye-screen").querySelector("h1").focus();
   } catch (error) {
     showToast(error.message || t("shutdownFailed"), true);
   }
@@ -993,6 +1424,7 @@ function syncFilterControls() {
   byId("custom-range-fields").classList.toggle("hidden", period !== "custom" || topSpending);
   byId("period-filter").disabled = topSpending;
   byId("type-filter").disabled = topSpending;
+  byId("tag-filter").disabled = topSpending;
   byId("specific-date").disabled = topSpending;
   byId("date-from").disabled = topSpending;
   byId("date-to").disabled = topSpending;
